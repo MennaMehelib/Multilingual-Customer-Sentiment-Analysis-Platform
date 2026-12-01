@@ -1,0 +1,6 @@
+streamlit
+pandas
+langdetect
+torch
+transformers
+safetensors
