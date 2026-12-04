@@ -5,6 +5,7 @@ Interactive Streamlit dashboard for real-time and batch multilingual customer se
 ## Features
 - **Live Feedback Analysis:** Real-time language detection, sentiment classification (`Positive`, `Negative`, `Neutral`), and confidence score visualization.
 - **Batch CSV Processing:** Upload CSV files for bulk inference, view summary metrics and charts, and export UTF-8 results ready for Excel.
+- **YouTube Comments Analysis:** Fetch and analyze real-time comments from any YouTube video (via URL or Video ID) using the YouTube Data API v3, complete with summary metrics, charts, and CSV export.
 
 ## Setup & Local Run
 

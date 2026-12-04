@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from pipeline import analyze_feedback, analyze_batch
+from utils import extract_youtube_video_id, fetch_youtube_comments
 
 st.set_page_config(
     page_title="Multilingual Sentiment Analysis",
@@ -54,10 +55,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab1, tab2 = st.tabs(["Live Analysis 💬", "Batch Processing 📂"])
-
+tab_live, tab_batch, tab_yt = st.tabs(["Live Analysis", "Batch Processing", "YouTube Comments"])
 # Tab 1: Single Feedback Analysis
-with tab1:
+with tab_live:
     st.markdown("### Analyze Single Feedback")
     feedback_text = st.text_area(
         "Customer Feedback:",
@@ -93,7 +93,7 @@ with tab1:
                 st.progress(result["confidence"])
 
 # Tab 2: Batch CSV Analysis
-with tab2:
+with tab_batch:
     st.markdown("### Upload CSV for Bulk Analysis")
     uploaded_file = st.file_uploader(
         "Upload a CSV file containing customer feedback",
@@ -175,3 +175,92 @@ with tab2:
                         file_name="sentiment_analysis_results.csv",
                         mime="text/csv"
                     )
+
+
+# Tab 3: YouTube Comments Analysis
+with tab_yt:
+    st.markdown("### Analyze YouTube Video Comments")
+
+    yt_api_key = st.text_input(
+        "YouTube Data API v3 Key:",
+        type="password",
+        placeholder="Paste your API key (AIza...)"
+    )
+
+    video_input = st.text_input(
+        "YouTube Video URL or Video ID:",
+        placeholder="https://www.youtube.com/watch?v=... or 11-char Video ID"
+    )
+
+    max_comments = st.slider(
+        "Maximum comments to fetch:",
+        min_value=10,
+        max_value=200,
+        value=50,
+        step=10
+    )
+
+    if st.button("Fetch & Analyze Comments", type="primary", key="yt_analyze_btn"):
+        video_id = extract_youtube_video_id(video_input)
+
+        if not yt_api_key.strip():
+            st.warning("Please enter your YouTube Data API v3 key.")
+        elif not video_id:
+            st.warning("Please enter a valid YouTube URL or 11-character Video ID.")
+        else:
+            try:
+                with st.spinner("Fetching comments from YouTube..."):
+                    raw_comments = fetch_youtube_comments(
+                        video_id=video_id,
+                        api_key=yt_api_key,
+                        max_comments=max_comments
+                    )
+
+                if not raw_comments:
+                    st.info("No comments found or comments are disabled on this video.")
+                else:
+                    df_yt = pd.DataFrame(raw_comments)
+
+                    progress_bar = st.progress(0.0)
+                    status_text = st.empty()
+                    status_text.text("Running model inference on YouTube comments...")
+
+                    def update_yt_progress(value):
+                        progress_bar.progress(value)
+
+                    yt_results = analyze_batch(
+                        df_yt["text"].tolist(),
+                        batch_size=16,
+                        progress_callback=update_yt_progress
+                    )
+
+                    status_text.empty()
+                    df_yt["Detected Language"] = [r["language"] for r in yt_results]
+                    df_yt["Sentiment"] = [r["sentiment"] for r in yt_results]
+                    df_yt["Confidence (%)"] = [round(r["confidence"] * 100, 1) for r in yt_results]
+
+                    st.success(f"Analysis completed for {len(df_yt)} comments (Video ID: {video_id}).")
+
+                    counts = df_yt["Sentiment"].value_counts()
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric("Total", len(df_yt))
+                    m2.metric("Positive", int(counts.get("Positive", 0)))
+                    m3.metric("Negative", int(counts.get("Negative", 0)))
+                    m4.metric("Neutral", int(counts.get("Neutral", 0)))
+
+                    st.markdown("#### Sentiment Distribution")
+                    st.bar_chart(counts)
+
+                    st.markdown("#### Detailed Results")
+                    st.dataframe(df_yt, use_container_width=True)
+
+                    csv_yt = df_yt.to_csv(index=False).encode("utf-8-sig")
+                    st.download_button(
+                        label="Download YouTube Results as CSV",
+                        data=csv_yt,
+                        file_name=f"youtube_{video_id}_sentiment.csv",
+                        mime="text/csv",
+                        key="download_yt_csv"
+                    )
+            except Exception as exc:
+                st.error(f"Error fetching comments: {exc}")                    
